@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FastAPI + HTMX + SSE Example</title>
+
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+
+        .message-container {
+            border: 1px solid #ccc;
+            border-radius: 5px;
+            padding: 15px;
+            margin: 10px 0;
+            background-color: #f9f9f9;
+        }
+
+        .input-group {
+            margin: 20px 0;
+        }
+
+        input[type="text"] {
+            padding: 10px;
+            width: 70%;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+        }
+
+        button {
+            padding: 10px 15px;
+            background-color: #007bff;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+
+        button:hover {
+            background-color: #0056b3;
+        }
+
+        .sse-messages {
+            margin-top: 20px;
+        }
+    </style>
+</head>
+
+<body>
+    <h1>FastAPI + HTMX + SSE Example</h1>
+    <div id="sse-connector-holder"></div>
+
+    <form class="input-group" hx-post="/send-message" hx-target="#sse-connector-holder" hx-swap="innerHTML">
+        <input type="text" name="message" id="message-input" placeholder="Enter your message">
+        <button type="submit">Send Message</button>
+    </form>
+
+    <div id="connection-status">CLOSED</div>
+    <div id="sse-messages"></div>
+
+    <script src="https://cdn.jsdelivr.net/npm/htmx.org@2.0.8/dist/htmx.min.js"
+        integrity="sha384-/TgkGk7p307TH7EXJDuUlgG3Ce1UVolAOFopFekQkkXihi5u/6OCvVKyz1W+idaz"
+        crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/htmx-ext-sse@2.2.4"
+        integrity="sha384-A986SAtodyH8eg8x8irJnYUk7i9inVQqYigD6qZ9evobksGNIXfeFvDwLSHcp31N"
+        crossorigin="anonymous"></script>
+    <script>
+        let sseShouldStop = false;
+        let sseSource = null;
+
+        document.body.addEventListener('htmx:sseError', function (e) {
+            console.log('htmx:sseError - sseShouldStop:', sseShouldStop);
+            if (sseShouldStop) {
+                e.preventDefault();
+                e.stopImmediatePropagation();
+                return;
+            }
+        }, true);
+
+        document.body.addEventListener('htmx:sseOpen', function (e) {
+            console.log('htmx:sseOpen');
+            sseSource = e.detail.source;
+            htmx.swap("#connection-status", 'OPEN', { swapStyle: 'innerHTML' });
+        })
+
+        document.body.addEventListener('htmx:sseClose', function (e) {
+            const reason = e.detail.type
+            const swapTarget = e.detail.elt
+
+
+            console.log('htmx:sseClose ' + reason);
+            switch (reason) {
+                case "nodeMissing":
+                    console.log('Parent node is missing and therefore connection was closed');
+                case "nodeReplaced":
+                    console.log('Parent node replacement caused closing of connection');
+                case "message":
+                    console.log('connection was closed due to reception of message sse-close');
+                    htmx.remove(swapTarget);
+                    htmx.swap("#connection-status", 'CLOSE', { swapStyle: 'innerHTML' });
+
+
+            }
+        })
+
+        document.body.addEventListener('htmx:sseBeforeMessage', function (e) {
+            const eventName = e && e.detail && (e.detail.event || e.detail.type || e.detail.eventName || e.detail.name);
+            const payload = JSON.parse(e.detail && e.detail.data ? e.detail.data : '{}');
+            console.log('htmx:sseBeforeMessage ' + eventName + ' payload: ' + JSON.stringify(payload));
+
+            try {
+                const htmlContent = "<div class='message-container'>" + (payload.message || JSON.stringify(payload)) + "</div>"
+                htmx.swap("#sse-messages", htmlContent, { swapStyle: 'beforebegin' });
+            } catch (err) {
+                console.warn('Error manage message SSE:', err);
+            }
+
+            e.preventDefault();
+        });
+
+    </script>
+</body>
+
+</html>
